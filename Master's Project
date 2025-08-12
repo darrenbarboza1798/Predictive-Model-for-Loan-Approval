@@ -1,0 +1,340 @@
+/* Import dataset */
+filename webdata url "https://bigblue.depaul.edu/jlee141/econdata/LendingClub_LoanData/LC_loan_data_2015.csv";
+PROC IMPORT DATAFILE=webdata OUT=loanData2015 DBMS=CSV REPLACE;
+RUN;
+
+data loanDataIL;
+    set loanData2015;
+    where addr_state = 'IL'; 
+run;
+
+/* Select variables */
+data loanDataIL_subset;
+    set loanDataIL(keep=addr_state annual_inc dti loan_amnt int_rate term purpose grade home_ownership loan_status verification_status application_type installment pub_rec revol_bal total_acc open_acc delinq_2yrs earliest_cr_line);
+run;
+
+/* Summary statistics */
+proc means data=loanDataIL_subset n mean std min max;
+    class addr_state grade;
+    var annual_inc dti loan_amnt int_rate installment pub_rec revol_bal total_acc open_acc delinq_2yrs;
+run;
+
+/* Histogram of selected variables */
+proc univariate data=loanDataIL_subset;
+    var annual_inc dti loan_amnt int_rate installment pub_rec revol_bal total_acc open_acc delinq_2yrs;
+    histogram / normal;
+run;
+
+/* Create the boxplot grouped by 'grade' */
+proc sort data=loanDataIL_subset;
+    by grade;
+run;
+
+proc boxplot data=loanDataIL_subset;
+    plot annual_inc*grade;
+run;
+
+/* Create a boxplot for loan amount distribution by grade in the new dataset */
+proc sgplot data=loanDataIL_subset;
+    vbox loan_amnt / category=grade;
+    title 'Loan Amount Distribution by Grade in Illinois Dataset';
+run;
+
+
+/* Calculate average annual income by grade */
+proc means data=loanDataIL_subset mean;
+    var annual_inc; /* Variable for annual income */
+    class grade;    /* Group by grade */
+    output out=mean_income_by_grade mean=mean_annual_inc; /* Output mean annual income */
+run;
+
+/* Create a bar chart for average annual income by grade */
+proc sgplot data=mean_income_by_grade;
+    vbar grade / response=mean_annual_inc /* Plot mean annual income */
+                 datalabel;                 /* Add data labels */
+    title 'Average Annual Income by Grade'; /* Title of the chart */
+run;
+
+
+
+
+
+/* Calculate mean values for annual income and loan amount */
+proc means data=loanDataIL_subset mean;
+    var annual_inc loan_amnt; /* Calculate mean for both variables */
+    class grade;               /* Group by grade */
+    output out=mean_income_loan mean=mean_annual_inc mean_loan_amnt; /* Output mean values */
+run;
+
+/* Create bar chart with both annual income and loan amount */
+proc sgplot data=mean_income_loan;
+    vbar grade / response=mean_annual_inc stat=mean datalabel; 
+    vbar grade / response=mean_loan_amnt stat=mean datalabel;
+    title 'Average Annual Income and Loan Amount by Grade';
+run;
+
+/* Create scatter plot of interest rate by loan grade */
+proc sgplot data=loanDataIL_subset;
+    scatter x=grade y=int_rate / markerattrs=(symbol=circlefilled);
+    title 'Scatter Plot of Interest Rate by Loan Grade';
+run;
+
+/* Correlation analysis between selected variables */
+proc corr data=loanDataIL_subset noprint outp=correlations pearson;
+    var annual_inc dti loan_amnt int_rate installment pub_rec revol_bal total_acc open_acc delinq_2yrs;
+run;
+
+/* Print correlation matrix for selected variables */
+proc print data=correlations;
+run;
+
+/* Conduct ANOVA for loan purpose and loan amount */
+proc anova data=loanDataIL_subset;
+    class purpose;  /* Classify by loan purpose */
+    model loan_amnt = purpose;  /* Loan amount as a function of loan purpose */
+    title 'ANOVA for Loan Amount by Loan Purpose';
+run;
+
+/* Conduct ANOVA for verification status and loan amount */
+proc anova data=loanDataIL_subset;
+    class verification_status;  /* Classify by verification status */
+    model loan_amnt = verification_status;  /* Loan amount as a function of verification status */
+    title 'ANOVA for Loan Amount by Verification Status';
+run;
+
+/* Conduct ANOVA for application type and loan amount */
+proc anova data=loanDataIL_subset;
+    class application_type;  /* Classify by application type */
+    model loan_amnt = application_type;  /* Loan amount as a function of application type */
+    title 'ANOVA for Loan Amount by Application Type';
+run;
+
+/* Conduct ANOVA for DTI (Debt-to-Income Ratio) and loan amount */
+proc anova data=loanDataIL_subset;
+    class dti;  /* Classify by debt-to-income ratio */
+    model loan_amnt = dti;  /* Loan amount as a function of DTI */
+    title 'ANOVA for Loan Amount by Debt-to-Income Ratio (DTI)';
+run;
+
+/* Conduct ANOVA for DTI and interest rates */
+proc anova data=loanDataIL_subset;
+    class dti;  /* Classify by debt-to-income ratio */
+    model int_rate = dti;  /* Interest rate as a function of DTI */
+    title 'ANOVA for Interest Rate by Debt-to-Income Ratio (DTI)';
+run;
+
+/* Hierarchical Clustering - Using Ward method to cluster data based on loan attributes */
+
+/* Perform clustering with Ward method */
+proc cluster data=loanDataIL_subset out=clussum method=ward print=10 ccc pseudo;
+    var annual_inc int_rate loan_amnt dti revol_bal total_acc;  /* Variables for clustering */
+    title 'Hierarchical Clustering using Ward Method on Loan Data';
+run;
+
+/* Create a tree data set with the cluster results */
+proc tree data=clussum out=clustered_data ncl=7;  /* Cluster into 7 groups */
+    copy annual_inc int_rate loan_amnt dti revol_bal total_acc;  /* Include relevant variables in the output */
+    title 'Tree Structure of Clusters';
+run;
+
+/* Plot scatter plot grouped by clusters */
+proc sgplot data=clustered_data;
+    scatter x=annual_inc y=int_rate / group=cluster;  /* Scatter plot by clusters */
+    reg x=annual_inc y=int_rate / group=cluster;  /* Fit regression lines for each cluster */
+    title 'Scatter Plot of Interest Rate vs Annual Income by Cluster';
+run;
+
+
+/* K-Means Cluster Analysis */
+
+/* K-Means clustering with annual income and interest rate */
+proc fastclu data=loanDataIL_subset out=kmeansum maxclusters=5; 
+    var annual_inc int_rate loan_amnt dti revol_bal total_acc;  /* Variables for clustering */
+    title 'K-Means Clustering on Annual Income and Interest Rate';
+run;
+
+/* Scatter plot of clusters based on annual income and interest rate */
+proc sgplot data=kmeansum; 
+    scatter x=annual_inc y=int_rate / group=cluster;  /* Scatter plot by cluster */
+    reg x=annual_inc y=int_rate / group=cluster;  /* Regression line for each cluster */
+    title 'Cluster Plot of Annual Income vs Interest Rate';
+run;
+
+/* K-Means clustering with annual income and loan grade */
+proc fastclu data=loanDataIL_subset out=kmeansum maxclusters=5; 
+    var annual_inc grade loan_amnt dti revol_bal total_acc;  /* Variables for clustering */
+    title 'K-Means Clustering on Annual Income and Loan Grade';
+run;
+
+/* Scatter plot of clusters based on annual income and loan grade */
+proc sgplot data=kmeansum; 
+    scatter x=annual_inc y=grade / group=cluster;  /* Scatter plot by cluster */
+    reg x=annual_inc y=grade / group=cluster;  /* Regression line for each cluster */
+    title 'Cluster Plot of Annual Income vs Loan Grade';
+run;
+
+/* Create your own random sample data. Use your student ID (2158306) as seed number */
+proc surveyselect data=loanDataIL method=srs seed=2158306
+     n=100 out=hwsample;
+run;
+
+/* Create Regression data in $1000, using variables from your dataset */
+data regdata; 
+    set hwsample;
+    Y = annual_inc / 1000;   /* Convert annual income to thousands */
+    X = loan_amnt / 1000;    /* Convert loan amount to thousands */
+run;
+
+
+/* 1. Find the correlation coefficient and covariance between X and Y */
+
+proc corr data=loanDataIL pearson cov;
+    var X Y;
+run;
+
+
+/* 2. Scatter plot between X and Y with regression line */ 
+
+proc sgplot data=loanDataIL;
+    scatter x=X y=Y;
+    reg x=X y=Y / lineattrs=(color=blue);
+    xaxis label="annual_inc (in $1,000)";
+    yaxis label="loan_amnt (in $1,000)";
+run;
+
+
+/* 3) Perform the following regression analysis using the SAS code*/ 
+
+/* Simple Regression
+Y = b0 + b1x + e   */
+proc reg data=loanDataIL;
+    model Y = X;
+run;
+
+
+/* Estimate the multiple linear regression model */
+proc reg data=loanDataIL;
+    model annual_inc = int_rate;
+    title "Multiple Linear Regression Model";
+run;
+
+/* 1. Find the correlation coefficient and covariance between X and Y */
+proc corr data=regdata pearson cov;
+    var X Y;
+run;
+
+/* 2. Scatter plot between X and Y with regression line */
+proc sgplot data=regdata;
+    scatter x=X y=Y;
+    reg x=X y=Y / lineattrs=(color=blue);
+    xaxis label="Annual Income (in $1,000)";
+    yaxis label="Loan Amount (in $1,000)";
+run;
+
+/* 3. Perform Simple Linear Regression (Y = b0 + b1X + e) */
+proc reg data=regdata;
+    model Y = X;
+run;
+
+/* 4. Estimate the Multiple Linear Regression Model */
+proc reg data=loanDataIL;
+    model annual_inc = int_rate loan_amnt;
+    title "Multiple Linear Regression Model with Two Independent Variables (int_rate, loan_amnt)";
+run;
+
+/* 5. Create the Fit Plot for Y (annual_inc) */
+proc sgplot data=loanDataIL;
+    scatter x=int_rate y=annual_inc / markerattrs=(symbol=circlefilled);
+    reg x=int_rate y=annual_inc / lineattrs=(color=blue);
+    title "Fit Plot for Annual Income (annual_inc) vs Interest Rate (int_rate)";
+    xaxis label="Interest Rate (int_rate)";
+    yaxis label="Annual Income (annual_inc)";
+run;
+
+/* 6. Create the Residuals Plot for Y (annual_inc) */
+proc reg data=loanDataIL outest=estimates;
+    model annual_inc = int_rate loan_amnt;
+    output out=residuals r=residuals; /* Store residuals */
+run;
+
+/* 7. Scatter plot for residuals */
+proc sgplot data=residuals;
+    scatter x=loan_amnt y=residuals / markerattrs=(symbol=circle);
+    refline 0 / axis=y lineattrs=(color=red);
+    title "Residuals Plot for Regression Model (annual_inc ~ int_rate + loan_amnt)";
+    xaxis label="Loan Amount (loan_amnt)";
+    yaxis label="Residuals";
+run;
+
+/* Create a dataset */
+data loanDataIL; 
+   input annual_inc int_rate loan_amnt grade; 
+   datalines; 
+   1 25 30 40
+   0 20 35 45
+   1 22 28 38
+   0 18 32 42
+; 
+run;
+
+/* PROC LOGISTIC to perform logistic regression */
+
+/* Performing logistic regression on annual_inc (predicting 1) based on int_rate, loan_amnt, and grade */
+proc logistic data=loanDataIL;
+   model annual_inc(event='1') = int_rate loan_amnt grade / link=logit;
+run;
+
+/* Logistic regression model */
+
+/* This code prepares the data and runs a logistic regression to predict annual_inc 
+   using int_rate, loan_amnt, and grade as predictors. */
+data loanDataIL; 
+   input annual_inc int_rate loan_amnt grade;
+   datalines;
+   1 25 30 40
+   0 20 35 45
+   1 22 28 38
+   0 18 32 42
+;
+run;
+
+/* Logistic regression */
+proc logistic data=loanDataIL;
+   model annual_inc(event='1') = int_rate loan_amnt grade / link=logit;
+run;
+
+/* Plotting predicted probabilities from logistic regression */
+
+/* Running logistic regression and plotting the predicted probabilities */
+proc logistic data=loanDataIL plots(only)=(effect); 
+   model annual_inc(event='1') = int_rate loan_amnt grade / link=logit;
+run;
+
+/* Predicted probabilities */
+proc logistic data=loanDataIL;
+   model annual_inc(event='1') = int_rate loan_amnt grade / link=logit;
+   
+/* Plot predicted probabilities */
+   plot(predp*int_rate); 
+run;
+
+/* ROC curve from logistic regression */
+
+/* Step 1: Running PROC LOGISTIC to generate ROC curve */
+proc logistic data=loanDataIL plots(only)=(roc); 
+   model annual_inc(event='1') = int_rate loan_amnt grade / link=logit;
+run;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
